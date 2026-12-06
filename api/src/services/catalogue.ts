@@ -264,11 +264,11 @@ export function parseCatalogueBody(body: unknown): Parsed<CatalogueQuery> {
 
 // ── budowanie zapytania ───────────────────────────────────────────────────────────────────────────
 // Ekwiwalent = wartość * crop factor. Rozmiar matrycy: mianownik formatu ("1/1.28" -> 1.28);
-// gdy aparat nie ma podanego formatu, przybliżenie z crop factora (1" ~ crop 2.7).
+// gdy aparat nie ma podanego formatu, przybliżenie liczone przez backend (lib/sensorApprox.ts).
 const EQ_FOCAL      = sql`(${camera.focalLengthMm} * ${camera.cropFactor})`;
 const EQ_APERTURE   = sql`(${camera.aperture} * ${camera.cropFactor})`;
 const EQ_APERTURE_N = sql`(COALESCE(${camera.apertureNarrow}, ${camera.aperture}) * ${camera.cropFactor})`;
-const SENSOR_DEN    = sql`COALESCE(${camera.sensorDenominator}, ${camera.cropFactor} / 2.7)`;
+const SENSOR_DEN    = sql`COALESCE(${camera.sensorDenominator}, ${camera.sensorDenominatorApprox})`;
 
 function cameraConds(f: CameraFilter): SQL[] {
   const c: SQL[] = [];
@@ -485,4 +485,15 @@ export async function catalogueFacets(verified?: boolean): Promise<{ types: Reco
     types[t] = facetOf(stats.filter((r) => r.facing === "back" && r.type === t), modes.filter((m) => m.facing === "back" && m.type === t));
   }
   return { types, front: facetOf(stats.filter((r) => r.facing === "front"), modes.filter((m) => m.facing === "front")) };
+}
+
+/**
+ * Nazwy marek (tylko z co najmniej jednym telefonem) i modeli z całego katalogu, każda raz, dokładnie jak
+ * zapisane, posortowane rosnąco (porównanie kodów znaków - stabilne body i ETag). Dla korekty literówek w aplikacjach.
+ */
+export async function catalogueNames(): Promise<string[]> {
+  const brands = await db.selectDistinct({ name: brand.name }).from(smartphone)
+    .innerJoin(brand, eq(smartphone.brandId, brand.id));
+  const models = await db.selectDistinct({ name: smartphone.modelName }).from(smartphone);
+  return [...new Set([...brands, ...models].map((r) => r.name))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }

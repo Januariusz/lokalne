@@ -123,7 +123,10 @@ export const camera = sqliteTable("camera", {
   cropFactor: real("crop_factor").notNull(),
   pixelPitchUm: real("pixel_pitch_um").notNull(),
   resolutionMp: real("resolution_mp").notNull(),
+  // Wyliczane przez backend: max(photoResolutionsMp) albo resolutionMp, gdy lista jest pusta (zgodność wstecz).
   activeResolutionMp: real("active_resolution_mp").notNull(),
+  // Rozdzielczości zdjęć oferowane przez aplikację aparatu (MP), malejąco, bez powtórzeń; [] = nieznane.
+  photoResolutionsMp: text("photo_resolutions_mp", { mode: "json" }).$type<number[]>().notNull().default(sql`'[]'`),
   afZones: integer("af_zones"),                        // null = nieznane
   ois: text("ois", { enum: ["none", "optical", "sensor_shift"] }), // null = nieznane
   // Obiektyw ze zmienną przysłoną / zoomem optycznym: wymaga zdjęć przykładowych dla różnych wartości.
@@ -140,6 +143,12 @@ export const camera = sqliteTable("camera", {
   note: text("note", { length: 500 }),                // notatka moderatora o nietypowym aparacie (przypis pod specyfikacją)
   // mianownik rozmiaru matrycy wyliczany z sensorFormat ("1/1.28" -> 1.28, "1" -> 1) - do filtrowania
   sensorDenominator: real("sensor_denominator"),
+  // Przybliżenie rozmiaru matrycy liczone przez backend (lib/sensorApprox.ts) z rozmiaru piksela i rozdzielczości
+  // albo z crop factora; przeliczane przy każdym zapisie aparatu. sensorFormat zostaje wartością podaną przez człowieka.
+  sensorDenominatorApprox: real("sensor_denominator_approx"),
+  sensorFormatApprox: text("sensor_format_approx", { length: 16 }),
+  // Kiedy moderator podał albo potwierdził sensorFormat (null = nie sprawdzony przez moderatora).
+  sensorFormatReviewedAt: integer("sensor_format_reviewed_at", { mode: "timestamp" }),
 }, (t) => [
   index("idx_camera_smartphone").on(t.smartphoneId),
   index("idx_camera_submitter").on(t.submitterId),
